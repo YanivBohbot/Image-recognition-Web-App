@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
-import Particles from 'react-particles-js';
-import Clarifai from 'clarifai';
+import { Particles, ParticlesProvider } from '@tsparticles/react';
+import { loadSlim } from '@tsparticles/slim';
 import FaceRecognition from './components/FaceRecognition/FaceRecognition';
 import Navigation from './components/Navigation/Navigation';
 import Signin from './components/Signin/Signin';
@@ -10,22 +10,43 @@ import ImageLinkForm from './components/ImageLinkForm/ImageLinkForm';
 import Rank from './components/Rank/Rank';
 import './App.css';
 
-//You must add your own API key here from Clarifai.
-const app = new Clarifai.App({
- apiKey: 'YOUR_API_HERE'
-});
+// Clarifai personal access token, read from .env.local (see .env.example). Never commit it.
+// Vite puts VITE_* variables in the browser bundle: use a token restricted to this app.
+const CLARIFAI_PAT = import.meta.env.VITE_CLARIFAI_PAT;
+const CLARIFAI_FACE_URL =
+  'https://api.clarifai.com/v2/users/clarifai/apps/main/models/face-detection/outputs';
+
+const detectFaces = (imageUrl) =>
+  fetch(CLARIFAI_FACE_URL, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Key ${CLARIFAI_PAT}`,
+    },
+    body: JSON.stringify({
+      user_app_id: { user_id: 'clarifai', app_id: 'main' },
+      inputs: [{ data: { image: { url: imageUrl } } }],
+    }),
+  }).then((response) => {
+    if (!response.ok) {
+      throw new Error(`Clarifai request failed: ${response.status}`);
+    }
+    return response.json();
+  });
+
+// Defined once, outside the component: ParticlesProvider requires a stable init callback.
+const initParticles = async (engine) => {
+  await loadSlim(engine);
+};
 
 const particlesOptions = {
+  fullScreen: { enable: false },
   particles: {
-    number: {
-      value: 30,
-      density: {
-        enable: true,
-        value_area: 800
-      }
-    }
-  }
-}
+    number: { value: 30, density: { enable: true } },
+    links: { enable: true },
+    move: { enable: true },
+  },
+};
 
 class App extends Component {
   constructor() {
@@ -79,10 +100,7 @@ class App extends Component {
 
   onButtonSubmit = () => {
     this.setState({imageUrl: this.state.input});
-    app.models
-      .predict(
-        Clarifai.FACE_DETECT_MODEL,
-        this.state.input)
+    detectFaces(this.state.input)
       .then(response => {
         if (response) {
           fetch('http://localhost:3000/image', {
@@ -116,9 +134,9 @@ class App extends Component {
     const { isSignedIn, imageUrl, route, box } = this.state;
     return (
       <div className="App">
-         <Particles className='particles'
-          params={particlesOptions}
-        />
+        <ParticlesProvider init={initParticles}>
+          <Particles id='particles' className='particles' options={particlesOptions} />
+        </ParticlesProvider>
         <Navigation isSignedIn={isSignedIn} onRouteChange={this.onRouteChange} />
         { route === 'home'
           ? <div>
